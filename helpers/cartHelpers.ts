@@ -1,15 +1,7 @@
-export function calcCartTotal(items: any[]) {
-  const subtotal = items.reduce((acc, i) => acc + i.product.price * i.quantity, 0)
-  const discount = subtotal >= 1000 ? subtotal * 0.1 : 0
-  const tax = (subtotal - discount) * 0.2
-  const total = subtotal - discount + tax
+import { calculateTotal } from '@/lib/pricing'
 
-  return {
-    subtotal: +subtotal.toFixed(2),
-    discount: +discount.toFixed(2),
-    tax: +tax.toFixed(2),
-    total: +total.toFixed(2),
-  }
+export function cartTotals(items: any[]) {
+  return calculateTotal(items.map((i) => ({ price: i.product.price, quantity: i.quantity })))
 }
 
 export function cartItemCount(items: any[]) {
@@ -30,5 +22,12 @@ export function formatOrderNo(id: number) {
 }
 
 export function isValidEmail(email: string) {
-  return /^[^@]+@[^@]+\.[a-z]+$/.test(email)
+  return /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)
+}
+
+export function checkoutErrors(name: string, email: string) {
+  return {
+    name: name.trim() ? '' : 'Ad soyad zorunludur.',
+    email: isValidEmail(email.trim()) ? '' : 'Geçerli bir e-posta adresi girin.',
+  }
 }

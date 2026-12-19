@@ -20,4 +20,11 @@ input, select { padding: 7px; border: 1px solid #ccc; border-radius: 4px; }
 .alert { padding: 10px; border-radius: 4px; margin: 12px 0; }
 .alert.ok { background: #e3f4e1; }
 .alert.err { background: #fbe3e3; }
-form.row { display: flex; gap: 8px; margin-bottom: 16px; }
+form.row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+form.row input { min-width: 0; flex: 1 1 130px; }
+.low-stock { background: #fff2ce; box-shadow: inset 4px 0 #b35b00; }
+small[role="alert"] { display: block; margin-top: 4px; color: #982525; }
+.checkout-link { display: block; margin-top: 10px; background: #1f3a5f; color: white; text-align: center; padding: 8px; border-radius: 4px; }
+button:disabled { opacity: .6; cursor: not-allowed; }
+main { overflow-x: auto; }
+header { flex-wrap: wrap; }

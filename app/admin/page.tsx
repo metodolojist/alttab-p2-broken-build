@@ -1,44 +1,41 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ADMIN_PASSWORD } from '@/lib/config'
+import { useRouter } from 'next/navigation'
 import { formatTL } from '@/utils/money'
+import { lowStock, LOW_STOCK_LIMIT } from '@/lib/stock'
 
 export default function AdminPage() {
-  const [authed, setAuthed] = useState(false)
-  const [pw, setPw] = useState('')
+  const router = useRouter()
   const [products, setProducts] = useState<any[]>([])
   const [msg, setMsg] = useState('')
+  const [drafts, setDrafts] = useState<Record<number, string>>({})
+  const alerts = lowStock(products)
 
   useEffect(() => {
-    if (sessionStorage.getItem('admin') === '1') setAuthed(true)
+    load()
   }, [])
-
-  useEffect(() => {
-    if (authed) load()
-  }, [authed])
 
   async function load() {
     const res = await fetch('/api/admin/products', { cache: 'no-store' })
+    if (res.status === 401) return router.replace('/admin/login')
     setProducts(await res.json())
   }
 
-  function login(e: any) {
-    e.preventDefault()
-    if (pw === ADMIN_PASSWORD) {
-      sessionStorage.setItem('admin', '1')
-      setAuthed(true)
-    } else {
-      setMsg('Hatalı şifre')
-    }
+  async function logout() {
+    await fetch('/api/admin/session', { method: 'DELETE' })
+    router.replace('/admin/login')
   }
 
   async function saveStock(p: any) {
-    await fetch('/api/admin/stock', {
+    const res = await fetch('/api/admin/stock', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ productId: p.id, stock: p.stock }),
+      body: JSON.stringify({ productId: p.id, stock: drafts[p.id] ?? p.stock }),
     })
+    if (res.status === 401) return router.replace('/admin/login')
+    if (!res.ok) return setMsg('Stok güncellenemedi.')
+    setField(p.id, 'stock', (await res.json()).stock)
     setMsg(p.name + ' stoğu güncellendi')
   }
 
@@ -55,21 +52,19 @@ export default function AdminPage() {
     setProducts((list) => list.map((p) => (p.id === id ? { ...p, [field]: value } : p)))
   }
 
-  if (!authed) {
-    return (
-      <form onSubmit={login} className="card" style={{ maxWidth: 320 }}>
-        <h2>Yönetici girişi</h2>
-        <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Şifre" />{' '}
-        <button type="submit">Giriş</button>
-        {msg && <p className="alert err">{msg}</p>}
-      </form>
-    )
-  }
-
   return (
     <div>
       <h1>Ürün / Stok Yönetimi</h1>
+      <button className="secondary" onClick={logout}>
+        Çıkış yap
+      </button>
       {msg && <div className="alert ok">{msg}</div>}
+      {alerts.length > 0 && (
+        <section className="alert low-stock" aria-live="polite">
+          <strong>Düşük stok · {LOW_STOCK_LIMIT} adet ve altı</strong>
+          <ul>{alerts.map((p) => <li key={p.id}>{p.name}: {p.stock} adet</li>)}</ul>
+        </section>
+      )}
       <table>
         <thead>
           <tr>
@@ -82,7 +77,7 @@ export default function AdminPage() {
         </thead>
         <tbody>
           {products.map((p) => (
-            <tr key={p.id}>
+            <tr key={p.id} className={p.stock <= LOW_STOCK_LIMIT ? 'low-stock' : undefined}>
               <td>{p.id}</td>
               <td>{p.name}</td>
               <td>{p.category}</td>
@@ -102,8 +97,8 @@ export default function AdminPage() {
               <td>
                 <input
                   type="number"
-                  value={p.stock}
-                  onChange={(e) => setField(p.id, 'stock', e.target.value)}
+                  value={drafts[p.id] ?? p.stock}
+                  onChange={(e) => setDrafts({ ...drafts, [p.id]: e.target.value })}
                   style={{ width: 80 }}
                 />{' '}
                 <button className="secondary" onClick={() => saveStock(p)}>

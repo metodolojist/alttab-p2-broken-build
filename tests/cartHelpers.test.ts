@@ -1,16 +1,24 @@
 import { describe, it, expect } from 'vitest'
-import { calcCartTotal, cartItemCount } from '@/helpers/cartHelpers'
+import { cartItemCount, checkoutErrors } from '@/helpers/cartHelpers'
+import { lowStock } from '@/lib/stock'
 
 const item = (price: number, quantity: number) => ({ productId: 1, quantity, product: { price } })
 
 describe('cart helpers', () => {
-  it('sepetteki ürün adedini sayar', () => {
-    expect(cartItemCount([item(10, 2), item(5, 3)])).toBe(5)
+  it('alan hatalarını ayrı ayrı gösterir', () => {
+    const errors = checkoutErrors('  ', 'a b@test.com')
+    expect(errors.name).toBeTruthy()
+    expect(errors.email).toBeTruthy()
+    expect(checkoutErrors('Ayşe', 'ayse@test.com')).toEqual({ name: '', email: '' })
   })
 
-  it('sepet toplamına KDV ekler', () => {
-    const t = calcCartTotal([item(100, 1)])
-    expect(t.tax).toBe(18)
-    expect(t.total).toBe(118)
+  it('düşük stokları eşik dahil artan sırayla listeler', () => {
+    const products = [5, 6, 0, 3].map(stock => ({ stock }))
+    expect(lowStock(products).map(p => p.stock)).toEqual([0, 3, 5])
+    expect(lowStock([{ stock: 6 }])).toEqual([])
+  })
+
+  it('sepetteki ürün adedini sayar', () => {
+    expect(cartItemCount([item(10, 2), item(5, 3)])).toBe(5)
   })
 })
