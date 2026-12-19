@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import prisma from '@/lib/db'
 import { getCart, saveCart } from '@/lib/cart'
-import { calculateOrderTotal } from '@/utils/order_utils'
+import { computeOrderTotals } from '@/utils/order_utils'
 import { CUSTOMER_COOKIE, DEFAULT_CUSTOMER_ID } from '@/lib/config'
 
 export const dynamic = 'force-dynamic'
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
       return { productId: p.id, price: p.price, quantity: c.quantity, currentStock: p.stock }
     })
 
-    const totals = calculateOrderTotal(lines)
+    const totals = computeOrderTotals(lines)
 
     const order = await prisma.order.create({
       data: {
