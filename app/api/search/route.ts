@@ -12,8 +12,10 @@ export async function GET(req: Request) {
     return NextResponse.json(all)
   }
 
-  const sql = `SELECT * FROM Product WHERE name LIKE '%${q}%' OR description LIKE '%${q}%' ORDER BY name`
-  const rows: any = await prisma.$queryRawUnsafe(sql)
+  const rows = await prisma.product.findMany({
+    where: { OR: [{ name: { contains: q } }, { description: { contains: q } }] },
+    orderBy: { name: 'asc' },
+  })
 
   return NextResponse.json(rows)
 }
