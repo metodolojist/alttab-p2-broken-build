@@ -1,10 +1,15 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { AsyncLocalStorage } from 'async_hooks'
 import prisma from '@/lib/db'
 
-let cartCookie: string | undefined
+const cartStore = vi.hoisted(() => ({ als: null as AsyncLocalStorage<string> | null }))
+cartStore.als = new AsyncLocalStorage<string>()
 vi.mock('next/headers', () => ({
   cookies: async () => ({
-    get: (name: string) => (name === 'cart' && cartCookie ? { value: cartCookie } : undefined),
+    get: (name: string) => {
+      const value = cartStore.als!.getStore()
+      return name === 'cart' && value ? { value } : undefined
+    },
     set: () => {},
   }),
 }))
@@ -15,13 +20,14 @@ let chairId: number
 let mugId: number
 
 async function order(body: unknown, cart: { productId: number; quantity: number }[]) {
-  cartCookie = JSON.stringify(cart)
-  const res = await POST(
-    new Request('http://localhost/api/orders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: typeof body === 'string' ? body : JSON.stringify(body),
-    }),
+  const res = await cartStore.als!.run(JSON.stringify(cart), () =>
+    POST(
+      new Request('http://localhost/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+      }),
+    ),
   )
   return { status: res.status, data: await res.json() }
 }
@@ -79,14 +85,41 @@ describe('POST /api/orders', () => {
   })
 
   it('beklenmeyen hatada 500 döner, başarı dönmez', async () => {
-    const spy = vi.spyOn(prisma.order, 'create').mockRejectedValueOnce(new Error('db down'))
+    const original = prisma.$transaction
+    prisma.$transaction = (() => Promise.reject(new Error('db down'))) as any
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { status, data } = await order(valid, [{ productId: mugId, quantity: 1 }])
     expect(status).toBe(500)
     expect(data.error).toEqual(expect.any(String))
     expect(data.id).toBeUndefined()
     expect(err).toHaveBeenCalled()
-    spy.mockRestore()
+    prisma.$transaction = original
     err.mockRestore()
+  })
+
+  it('eşzamanlı siparişlerde son ürünü yalnızca biri alır, stok eksiye düşmez', async () => {
+    const results = await Promise.all(
+      [1, 2, 3].map((i) => order({ name: 'Müşteri ' + i, email: `m${i}@example.com` }, [{ productId: chairId, quantity: 1 }])),
+    )
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409])
+    expect((await prisma.product.findUnique({ where: { id: chairId } }))!.stock).toBe(0)
+    expect(await prisma.order.count()).toBe(1)
+  })
+
+  it('stok düşümü başarısız olursa sipariş ve diğer stok düşümleri geri alınır', async () => {
+    const results = await Promise.all([
+      order({ name: 'A', email: 'a@example.com' }, [
+        { productId: mugId, quantity: 3 },
+        { productId: chairId, quantity: 1 },
+      ]),
+      order({ name: 'B', email: 'b@example.com' }, [{ productId: chairId, quantity: 1 }]),
+    ])
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409])
+    const mugStock = (await prisma.product.findUnique({ where: { id: mugId } }))!.stock
+    const mugOrdered = await prisma.orderItem.aggregate({ where: { productId: mugId }, _sum: { quantity: true } })
+    expect(mugStock + (mugOrdered._sum.quantity ?? 0)).toBe(10)
+    expect((await prisma.product.findUnique({ where: { id: chairId } }))!.stock).toBe(0)
+    expect(await prisma.order.count()).toBe(1)
+    expect(await prisma.orderItem.count({ where: { order: { items: { none: {} } } } })).toBe(0)
   })
 })

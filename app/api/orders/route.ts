@@ -50,39 +50,41 @@ export async function POST(req: Request) {
       if (!p) {
         throw new OrderError(400, 'Sepetinizdeki bir ürün artık satışta değil, lütfen sepetinizi güncelleyin')
       }
-      if (p.stock < c.quantity) {
-        throw new OrderError(409, 'Yetersiz stok: ' + p.name)
-      }
-      return { productId: p.id, price: p.price, quantity: c.quantity, currentStock: p.stock }
+      return { productId: p.id, name: p.name, price: p.price, quantity: c.quantity }
     })
-
-    let customer = await prisma.customer.findUnique({ where: { email } })
-    if (!customer) {
-      customer = await prisma.customer.create({ data: { email, full_name: name } })
-    }
 
     const totals = computeOrderTotals(lines)
 
-    const order = await prisma.order.create({
-      data: {
-        customerId: customer.id,
-        status: 'PENDING',
-        subtotal: totals.subtotal,
-        discount: totals.discount,
-        tax: totals.tax,
-        total: totals.total,
-        items: {
-          create: lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.price })),
-        },
-      },
-    })
+    const { order, customer } = await prisma.$transaction(async (tx) => {
+      for (const l of lines) {
+        const { count } = await tx.product.updateMany({
+          where: { id: l.productId, stock: { gte: l.quantity } },
+          data: { stock: { decrement: l.quantity } },
+        })
+        if (count === 0) throw new OrderError(409, 'Yetersiz stok: ' + l.name)
+      }
 
-    for (const l of lines) {
-      await prisma.product.update({
-        where: { id: l.productId },
-        data: { stock: l.currentStock - l.quantity },
+      const customer = await tx.customer.upsert({
+        where: { email },
+        update: {},
+        create: { email, full_name: name },
       })
-    }
+
+      const order = await tx.order.create({
+        data: {
+          customerId: customer.id,
+          status: 'PENDING',
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          tax: totals.tax,
+          total: totals.total,
+          items: {
+            create: lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.price })),
+          },
+        },
+      })
+      return { order, customer }
+    })
 
     // TODO: müşteriye e-posta gönder
     await saveCart([])
