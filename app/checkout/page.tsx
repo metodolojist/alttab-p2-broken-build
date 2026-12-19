@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatTL } from '@/utils/money'
-import { calcCartTotal } from '@/helpers/cartHelpers'
+import { cartTotals } from '@/helpers/cartHelpers'
 
 export default function CheckoutPage() {
   const router = useRouter()
@@ -36,7 +36,7 @@ export default function CheckoutPage() {
     }
   }
 
-  const totals = calcCartTotal(items)
+  const totals = cartTotals(items)
 
   if (status === 'done') {
     return <div className="alert ok">Siparişiniz alındı! Siparişlerim sayfasına yönlendiriliyorsunuz...</div>

@@ -1,5 +1,6 @@
 // genel ayarlar
 export const TAX_RATE = 0.2
+// sipariş ara toplamı bu tutar ve üzerindeyse indirim uygulanır
 export const DISCOUNT_THRESHOLD = 1000
 export const DISCOUNT_RATE = 0.1
 

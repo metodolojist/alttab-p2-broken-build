@@ -18,15 +18,17 @@ Mimari (kisaca)
 
 - FIYAT HESAPLAMA: sepet, siparis ve fatura tutarlari TEK YERDEN,
   lib/pricing.ts -> calculateTotal() uzerinden hesaplanir.
-  Baska yerde toplam hesaplamayin, KDV ve indirim kurallari orada.
+  Baska yerde toplam hesaplamayin. Oranlar ve esik lib/config.ts'te.
+  Siparis detayi tutari yeniden hesaplamaz, Order kaydindaki degerleri gosterir.
   Kupon icin applyCoupon() da hazir, sadece UI'a baglanmasi lazim.
 
-- KDV %18. Hacim indirimi pricing.ts icinde tanimli.
+- KDV %20, indirimden sonra hesaplanir. Hacim indirimi: ara toplam
+  1000 TL ve uzeriyse %10 (DISCOUNT_THRESHOLD / DISCOUNT_RATE).
 
 - Sepet client tarafinda localStorage'da tutulur ("cart" key).
 
 - Checkout akisi:
-    /cart  ->  POST /api/checkout  ->  siparis olusur, stok duser
+    /cart  ->  /checkout  ->  POST /api/orders  ->  siparis olusur, stok duser
   Stok dusumu siparis kaydiyla ayni transaction icinde yapilir,
   yani eszamanli siparislerde stok eksiye dusmez.
 

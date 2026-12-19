@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import prisma from '@/lib/db'
 import { getCart, saveCart } from '@/lib/cart'
-import { computeOrderTotals } from '@/utils/order_utils'
+import { calculateTotal } from '@/lib/pricing'
 import { CUSTOMER_COOKIE, DEFAULT_CUSTOMER_ID } from '@/lib/config'
 import { isValidEmail } from '@/helpers/cartHelpers'
 
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
       return { productId: p.id, name: p.name, price: p.price, quantity: c.quantity }
     })
 
-    const totals = computeOrderTotals(lines)
+    const totals = calculateTotal(lines)
 
     const { order, customer } = await prisma.$transaction(async (tx) => {
       for (const l of lines) {

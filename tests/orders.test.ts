@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { AsyncLocalStorage } from 'async_hooks'
 import prisma from '@/lib/db'
+import { calculateTotal } from '@/lib/pricing'
 
 const cartStore = vi.hoisted(() => ({ als: null as AsyncLocalStorage<string> | null }))
 cartStore.als = new AsyncLocalStorage<string>()
@@ -122,4 +123,17 @@ describe('POST /api/orders', () => {
     expect(await prisma.order.count()).toBe(1)
     expect(await prisma.orderItem.count({ where: { order: { items: { none: {} } } } })).toBe(0)
   })
+
+  it.each([[1000, 1], [999.99, 1], [333.33, 3], [1333.33, 1]])(
+    'kaydedilen sipariş tutarı sepet tutarıyla aynıdır: %d x %d',
+    async (price, quantity) => {
+      const p = await prisma.product.create({ data: { name: 'Ürün', price, stock: 10 } })
+      const { status, data } = await order(valid, [{ productId: p.id, quantity }])
+      expect(status).toBe(200)
+      const expected = calculateTotal([{ price, quantity }])
+      const saved = await prisma.order.findUnique({ where: { id: data.id } })
+      expect(data.total).toBe(expected.total)
+      expect({ subtotal: saved!.subtotal, discount: saved!.discount, tax: saved!.tax, total: saved!.total }).toEqual(expected)
+    },
+  )
 })
