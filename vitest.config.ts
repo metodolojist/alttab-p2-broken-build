@@ -6,7 +6,11 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     globalSetup: ['tests/setup/db.ts'],
-    env: { DATABASE_URL: 'file:./test.db' },
+    env: {
+      DATABASE_URL: 'file:./test.db',
+      AUTH_SECRET: 'test-secret-test-secret-test-secret-0123',
+      ADMIN_PASSWORD: 'test-admin-password',
+    },
     fileParallelism: false,
     typecheck: {
       enabled: true,

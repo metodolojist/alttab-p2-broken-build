@@ -5,12 +5,13 @@ import { formatTL } from '@/utils/money'
 import { order_status_label } from '@/utils/order_utils'
 import { formatDate } from '@/helpers/date_helpers'
 import { CUSTOMER_COOKIE, DEFAULT_CUSTOMER_ID } from '@/lib/config'
+import { customerIdFrom } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
 export default async function OrdersPage() {
   const store = await cookies()
-  const customerId = Number(store.get(CUSTOMER_COOKIE)?.value || DEFAULT_CUSTOMER_ID)
+  const customerId = (await customerIdFrom(store.get(CUSTOMER_COOKIE)?.value)) ?? DEFAULT_CUSTOMER_ID
 
   const orders = await prisma.order.findMany({
     where: { customerId },
