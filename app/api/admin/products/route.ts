@@ -1,14 +1,17 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 import prisma from '@/lib/db'
+import { isAdminRequest } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (!(await isAdminRequest(req))) return NextResponse.json({ error: 'Yetkisiz' }, { status: 401 })
   const products = await prisma.product.findMany({ orderBy: { id: 'asc' } })
   return NextResponse.json(products)
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+  if (!(await isAdminRequest(req))) return NextResponse.json({ error: 'Yetkisiz' }, { status: 401 })
   const body: any = await req.json()
   const product = await prisma.product.create({
     data: {
@@ -22,7 +25,8 @@ export async function POST(req: Request) {
   return NextResponse.json(product)
 }
 
-export async function PUT(req: Request) {
+export async function PUT(req: NextRequest) {
+  if (!(await isAdminRequest(req))) return NextResponse.json({ error: 'Yetkisiz' }, { status: 401 })
   const body: any = await req.json()
   const product = await prisma.product.update({
     where: { id: Number(body.id) },

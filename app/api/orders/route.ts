@@ -2,15 +2,16 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import prisma from '@/lib/db'
 import { getCart, saveCart } from '@/lib/cart'
-import { computeOrderTotals } from '@/utils/order_utils'
+import { calculateTotal } from '@/lib/pricing'
 import { CUSTOMER_COOKIE, DEFAULT_CUSTOMER_ID } from '@/lib/config'
 import { isValidEmail } from '@/helpers/cartHelpers'
+import { customerIdFrom, signCustomerId } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const store = await cookies()
-  const customerId = Number(store.get(CUSTOMER_COOKIE)?.value || DEFAULT_CUSTOMER_ID)
+  const customerId = (await customerIdFrom(store.get(CUSTOMER_COOKIE)?.value)) ?? DEFAULT_CUSTOMER_ID
   const orders = await prisma.order.findMany({
     where: { customerId },
     include: { items: true },
@@ -53,7 +54,7 @@ export async function POST(req: Request) {
       return { productId: p.id, name: p.name, price: p.price, quantity: c.quantity }
     })
 
-    const totals = computeOrderTotals(lines)
+    const totals = calculateTotal(lines)
 
     const { order, customer } = await prisma.$transaction(async (tx) => {
       for (const l of lines) {
@@ -89,7 +90,12 @@ export async function POST(req: Request) {
     // TODO: müşteriye e-posta gönder
     await saveCart([])
     const store = await cookies()
-    store.set(CUSTOMER_COOKIE, String(customer.id), { path: '/' })
+    store.set(CUSTOMER_COOKIE, await signCustomerId(customer.id), {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+    })
 
     return NextResponse.json({ id: order.id, total: order.total })
   } catch (err) {
