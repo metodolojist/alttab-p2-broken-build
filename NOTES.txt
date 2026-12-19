@@ -6,9 +6,13 @@ Kurulum
 -------
   npm install
   cp .env.example .env.local   (AUTH_SECRET ve ADMIN_PASSWORD doldurun)
-  npx prisma migrate dev
-  npx prisma db seed
+  npm run setup   (yalnizca yeni kurulum; seed mevcut kayitlari siler)
   npm run dev   -> http://localhost:3000
+
+Mevcut v0.3 veritabani icin (bir kez, uygulama dururken):
+  npx prisma db execute --schema prisma/schema.prisma --file prisma/upgrade-v04.sql
+  npx prisma generate
+  npm run build
 
 Gizli degerler (.env.local) git'e eklenmez. Eski koda gomulu admin
 sifresi ifsa olmus kabul edilir, kullanmayin.
@@ -22,27 +26,27 @@ Mimari (kisaca)
   lib/pricing.ts -> calculateTotal() uzerinden hesaplanir.
   Baska yerde toplam hesaplamayin. Oranlar ve esik lib/config.ts'te.
   Siparis detayi tutari yeniden hesaplamaz, Order kaydindaki degerleri gosterir.
-  Kupon icin applyCoupon() da hazir, sadece UI'a baglanmasi lazim.
+  lib/quote.ts kuponu sepette ve sipariste dogrular. Kupon indirimi
+  hacim indiriminden sonra, KDV'den once uygulanir.
 
 - KDV %20, indirimden sonra hesaplanir. Hacim indirimi: ara toplam
   1000 TL ve uzeriyse %10 (DISCOUNT_THRESHOLD / DISCOUNT_RATE).
 
-- Sepet client tarafinda localStorage'da tutulur ("cart" key).
+- Sepet "cart" cerezinde tutulur.
 
 - Checkout akisi:
     /cart  ->  /checkout  ->  POST /api/orders  ->  siparis olusur, stok duser
   Stok dusumu siparis kaydiyla ayni transaction icinde yapilir,
   yani eszamanli siparislerde stok eksiye dusmez.
 
-- Arama: /api/search, Prisma findMany + contains ile.
+- Arama: /api/search?q=...&category=..., Prisma findMany + contains ile.
 
 - Admin: /admin sayfasi ve /api/admin/* endpointleri middleware.ts
   ile korunuyor (ayrica her admin route kendi icinde kontrol eder).
   Giris: /admin/login -> POST /api/admin/session, sifre ADMIN_PASSWORD.
   Oturum ve musteri cerezleri AUTH_SECRET ile HMAC imzali, httpOnly.
-- Siparis iptali (/api/orders/[id]/cancel) yalnizca siparis sahibine acik.
-
-- Siparis iptali: v0.4'te gelecek.
+- Siparisler imzali musteri oturumuna aittir; e-posta tek basina yeterli degil.
+  Yalnizca PENDING siparisler iptal edilebilir. Iptal ve stok iadesi atomiktir.
 
 Klasorler
 ---------

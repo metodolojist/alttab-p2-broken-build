@@ -7,14 +7,14 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const q = (searchParams.get('q') || '').trim()
 
-  if (!q) {
-    const all = await prisma.product.findMany({ orderBy: { id: 'asc' } })
-    return NextResponse.json(all)
-  }
+  const category = searchParams.get('category') || undefined
 
   const rows = await prisma.product.findMany({
-    where: { OR: [{ name: { contains: q } }, { description: { contains: q } }] },
-    orderBy: { name: 'asc' },
+    where: {
+      category,
+      OR: q ? [{ name: { contains: q } }, { description: { contains: q } }] : undefined,
+    },
+    orderBy: q ? { name: 'asc' } : { id: 'asc' },
   })
 
   return NextResponse.json(rows)

@@ -2,18 +2,20 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import prisma from '@/lib/db'
 import { getCart, saveCart } from '@/lib/cart'
-import { calculateTotal } from '@/lib/pricing'
-import { CUSTOMER_COOKIE, DEFAULT_CUSTOMER_ID } from '@/lib/config'
+import { quote } from '@/lib/quote'
+import { CUSTOMER_COOKIE } from '@/lib/config'
 import { isValidEmail } from '@/helpers/cartHelpers'
-import { customerIdFrom, signCustomerId } from '@/lib/auth'
+import { orderOwner, signCustomerId } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const store = await cookies()
-  const customerId = (await customerIdFrom(store.get(CUSTOMER_COOKIE)?.value)) ?? DEFAULT_CUSTOMER_ID
+  const owner = await orderOwner(store.get(CUSTOMER_COOKIE)?.value)
+  if (!owner) return NextResponse.json([])
   const orders = await prisma.order.findMany({
-    where: { customerId },
+    where: owner,
+    omit: { sessionId: true },
     include: { items: true },
     orderBy: { createdAt: 'desc' },
   })
@@ -54,9 +56,15 @@ export async function POST(req: Request) {
       return { productId: p.id, name: p.name, price: p.price, quantity: c.quantity }
     })
 
-    const totals = calculateTotal(lines)
+    const { totals, couponCode, error } = await quote(lines, body.couponCode)
+    if (error) throw new OrderError(400, error)
+    if (body.expectedTotal != null && body.expectedTotal !== totals.total) {
+      throw new OrderError(409, 'Sepet tutarı değişti. Lütfen sepetinizi kontrol edin.')
+    }
+    const store = await cookies()
+    const owner = await orderOwner(store.get(CUSTOMER_COOKIE)?.value)
 
-    const { order, customer } = await prisma.$transaction(async (tx) => {
+    const { order, token } = await prisma.$transaction(async (tx) => {
       for (const l of lines) {
         const { count } = await tx.product.updateMany({
           where: { id: l.productId, stock: { gte: l.quantity } },
@@ -71,8 +79,14 @@ export async function POST(req: Request) {
         create: { email, full_name: name },
       })
 
+      // An email address alone must not grant access to another checkout session.
+      const sessionId = owner?.customerId === customer.id && owner.sessionId ? owner.sessionId : crypto.randomUUID()
+      const token = await signCustomerId(customer.id, sessionId)
       const order = await tx.order.create({
         data: {
+          sessionId,
+          couponCode,
+          couponDiscount: totals.couponDiscount ?? 0,
           customerId: customer.id,
           status: 'PENDING',
           subtotal: totals.subtotal,
@@ -84,13 +98,12 @@ export async function POST(req: Request) {
           },
         },
       })
-      return { order, customer }
+      return { order, token }
     })
 
     // TODO: müşteriye e-posta gönder
     await saveCart([])
-    const store = await cookies()
-    store.set(CUSTOMER_COOKIE, await signCustomerId(customer.id), {
+    store.set(CUSTOMER_COOKIE, token, {
       path: '/',
       httpOnly: true,
       sameSite: 'lax',

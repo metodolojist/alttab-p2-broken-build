@@ -16,6 +16,7 @@ vi.mock('next/headers', () => ({
 }))
 
 const { POST } = await import('@/app/api/orders/route')
+const { GET: getCart } = await import('@/app/api/cart/route')
 
 let chairId: number
 let mugId: number
@@ -51,6 +52,31 @@ describe('POST /api/orders', () => {
     expect(data.id).toEqual(expect.any(Number))
     expect(data.total).toEqual(expect.any(Number))
     expect((await prisma.product.findUnique({ where: { id: mugId } }))!.stock).toBe(8)
+  })
+
+  it('kuponu hacim indiriminden sonra, vergiden önce uygular ve kaydeder', async () => {
+    await prisma.coupon.create({ data: { code: 'HOSGELDIN10', percent: 10 } })
+    const p = await prisma.product.create({ data: { name: 'Makine', price: 1000, stock: 1 } })
+    const cart = [{ productId: p.id, quantity: 1 }]
+    const preview = await cartStore.als!.run(JSON.stringify(cart), () =>
+      getCart(new Request('http://localhost/api/cart?coupon=hosgeldin10')))
+    const { totals } = await preview.json()
+    expect(totals).toMatchObject({ discount: 100, couponDiscount: 90, tax: 162, total: 972 })
+    const { data } = await order({ ...valid, couponCode: 'hosgeldin10', expectedTotal: totals.total }, cart)
+    expect(await prisma.order.findUniqueOrThrow({ where: { id: data.id } })).toMatchObject({
+      ...totals, couponCode: 'HOSGELDIN10',
+    })
+  })
+
+  it.each([
+    ['ESKI2023', { active: false }, 'Kupon kodu geçersiz.'],
+    ['EXPIRED', { expiresAt: new Date(0) }, 'Bu kuponun süresi dolmuş.'],
+    ['YILBASI25', { minTotal: 500 }, 'Bu kupon 500,00 ₺ ve üzeri siparişlerde geçerli.'],
+  ] as const)('geçersiz kupon sipariş oluşturmaz: %s', async (code, options, message) => {
+    await prisma.coupon.create({ data: { code, percent: 25, ...options } })
+    const result = await order({ ...valid, couponCode: code }, [{ productId: mugId, quantity: 1 }])
+    expect(result).toMatchObject({ status: 400, data: { error: message } })
+    expect(await prisma.order.count()).toBe(0)
   })
 
   it('yetersiz stokta 409 ve ürün adını döner', async () => {

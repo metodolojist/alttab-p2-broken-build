@@ -1,4 +1,8 @@
 import { notFound } from 'next/navigation'
+import { cookies } from 'next/headers'
+import { CUSTOMER_COOKIE } from '@/lib/config'
+import { orderOwner } from '@/lib/auth'
+import CancelOrder from '@/components/CancelOrder'
 import prisma from '@/lib/db'
 import { formatTL } from '@/utils/money'
 import { order_status_label } from '@/utils/order_utils'
@@ -8,8 +12,10 @@ export const dynamic = 'force-dynamic'
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  const owner = await orderOwner((await cookies()).get(CUSTOMER_COOKIE)?.value)
+  if (!owner || !Number.isSafeInteger(Number(id))) notFound()
   const order = await prisma.order.findUnique({
-    where: { id: Number(id) },
+    where: { id: Number(id), ...owner },
     include: { items: { include: { product: true } }, customer: true },
   })
   if (!order) notFound()
@@ -21,6 +27,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         {formatDate(order.createdAt)} · {order.customer.full_name || order.customer.email} ·{' '}
         {order_status_label(order.status)}
       </p>
+      {order.status === 'PENDING' && <CancelOrder id={order.id} />}
       <table>
         <thead>
           <tr>
@@ -50,6 +57,12 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           <div>
             <span>İndirim</span>
             <span>-{formatTL(order.discount)}</span>
+          </div>
+        )}
+        {order.couponCode && (
+          <div>
+            <span>Kupon ({order.couponCode})</span>
+            <span>-{formatTL(order.couponDiscount)}</span>
           </div>
         )}
         <div>

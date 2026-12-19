@@ -31,6 +31,9 @@ model Order {
   id         Int         @id @default(autoincrement())
   customerId Int
   customer   Customer    @relation(fields: [customerId], references: [id])
+  sessionId  String?
+  couponCode String?
+  couponDiscount Float   @default(0)
   status     String      @default("PENDING")
   subtotal   Float       @default(0)
   discount   Float       @default(0)

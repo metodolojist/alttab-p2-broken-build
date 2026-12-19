@@ -59,11 +59,17 @@ export async function isAdminRequest(req: { cookies: { get(name: string): { valu
   return isAdminSession(req.cookies.get(ADMIN_COOKIE)?.value)
 }
 
-export async function signCustomerId(id: number) {
-  return sign('customer:' + id)
+export async function signCustomerId(id: number, sessionId?: string) {
+  return sign('customer:' + id + (sessionId ? ':' + sessionId : ''))
+}
+
+export async function orderOwner(token: string | undefined) {
+  const value = await unsign(token)
+  if (!value?.startsWith('customer:')) return null
+  const [, id, sessionId] = value.split(':')
+  return { customerId: Number(id), sessionId: sessionId ?? null }
 }
 
 export async function customerIdFrom(token: string | undefined) {
-  const value = await unsign(token)
-  return value?.startsWith('customer:') ? Number(value.slice(9)) : null
+  return (await orderOwner(token))?.customerId ?? null
 }

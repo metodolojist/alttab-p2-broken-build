@@ -22,5 +22,12 @@ export function formatOrderNo(id: number) {
 }
 
 export function isValidEmail(email: string) {
-  return /^[^@]+@[^@]+\.[a-z]+$/.test(email)
+  return /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)
+}
+
+export function checkoutErrors(name: string, email: string) {
+  return {
+    name: name.trim() ? '' : 'Ad soyad zorunludur.',
+    email: isValidEmail(email.trim()) ? '' : 'Geçerli bir e-posta adresi girin.',
+  }
 }

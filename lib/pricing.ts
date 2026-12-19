@@ -2,7 +2,6 @@
  * Pricing
  *
  * Sepet ve sipariş tutarları bu modül üzerinden hesaplanır.
- * Kupon desteği için applyCoupon hazır.
  */
 import { TAX_RATE, DISCOUNT_THRESHOLD, DISCOUNT_RATE } from './config'
 import { toKurus, fromKurus } from '@/utils/money'
@@ -15,20 +14,24 @@ export interface PriceLine {
 export interface PriceResult {
   subtotal: number
   discount: number
+  couponDiscount?: number
   tax: number
   total: number
 }
 
-export function calculateTotal(lines: PriceLine[]): PriceResult {
+export function calculateTotal(lines: PriceLine[], percent = 0): PriceResult {
   const subtotal = lines.reduce((sum, l) => sum + toKurus(l.price) * l.quantity, 0)
   const discount = subtotal >= toKurus(DISCOUNT_THRESHOLD) ? Math.round(subtotal * DISCOUNT_RATE) : 0
-  const tax = Math.round((subtotal - discount) * TAX_RATE)
+  const couponDiscount = Math.round(applyCoupon(subtotal - discount, percent))
+  const net = subtotal - discount - couponDiscount
+  const tax = Math.round(net * TAX_RATE)
 
   return {
     subtotal: fromKurus(subtotal),
     discount: fromKurus(discount),
+    ...(percent ? { couponDiscount: fromKurus(couponDiscount) } : {}),
     tax: fromKurus(tax),
-    total: fromKurus(subtotal - discount + tax),
+    total: fromKurus(net + tax),
   }
 }
 

@@ -3,11 +3,14 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatTL } from '@/utils/money'
+import { lowStock, LOW_STOCK_LIMIT } from '@/lib/stock'
 
 export default function AdminPage() {
   const router = useRouter()
   const [products, setProducts] = useState<any[]>([])
   const [msg, setMsg] = useState('')
+  const [drafts, setDrafts] = useState<Record<number, string>>({})
+  const alerts = lowStock(products)
 
   useEffect(() => {
     load()
@@ -25,11 +28,14 @@ export default function AdminPage() {
   }
 
   async function saveStock(p: any) {
-    await fetch('/api/admin/stock', {
+    const res = await fetch('/api/admin/stock', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ productId: p.id, stock: p.stock }),
+      body: JSON.stringify({ productId: p.id, stock: drafts[p.id] ?? p.stock }),
     })
+    if (res.status === 401) return router.replace('/admin/login')
+    if (!res.ok) return setMsg('Stok güncellenemedi.')
+    setField(p.id, 'stock', (await res.json()).stock)
     setMsg(p.name + ' stoğu güncellendi')
   }
 
@@ -53,6 +59,12 @@ export default function AdminPage() {
         Çıkış yap
       </button>
       {msg && <div className="alert ok">{msg}</div>}
+      {alerts.length > 0 && (
+        <section className="alert low-stock" aria-live="polite">
+          <strong>Düşük stok · {LOW_STOCK_LIMIT} adet ve altı</strong>
+          <ul>{alerts.map((p) => <li key={p.id}>{p.name}: {p.stock} adet</li>)}</ul>
+        </section>
+      )}
       <table>
         <thead>
           <tr>
@@ -65,7 +77,7 @@ export default function AdminPage() {
         </thead>
         <tbody>
           {products.map((p) => (
-            <tr key={p.id}>
+            <tr key={p.id} className={p.stock <= LOW_STOCK_LIMIT ? 'low-stock' : undefined}>
               <td>{p.id}</td>
               <td>{p.name}</td>
               <td>{p.category}</td>
@@ -85,8 +97,8 @@ export default function AdminPage() {
               <td>
                 <input
                   type="number"
-                  value={p.stock}
-                  onChange={(e) => setField(p.id, 'stock', e.target.value)}
+                  value={drafts[p.id] ?? p.stock}
+                  onChange={(e) => setDrafts({ ...drafts, [p.id]: e.target.value })}
                   style={{ width: 80 }}
                 />{' '}
                 <button className="secondary" onClick={() => saveStock(p)}>

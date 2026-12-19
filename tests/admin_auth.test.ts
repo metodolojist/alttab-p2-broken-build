@@ -146,6 +146,29 @@ describe('POST /api/orders/[id]/cancel', () => {
     expect((await prisma.order.findUnique({ where: { id: order.id } }))!.status).toBe('CANCELLED')
   })
 
+  it('eşzamanlı iptalde her kalemi yalnızca bir kez iade eder', async () => {
+    const { owner, order } = await setup()
+    const second = await prisma.product.create({ data: { name: 'Kupa', price: 5, stock: 0 } })
+    await prisma.orderItem.createMany({ data: [
+      { orderId: order.id, productId, unitPrice: 50, quantity: 2 },
+      { orderId: order.id, productId: second.id, unitPrice: 5, quantity: 3 },
+    ] })
+    const cookies = { [CUSTOMER_COOKIE]: await signCustomerId(owner.id) }
+    const responses = await Promise.all([cancel(order.id, cookies), cancel(order.id, cookies)])
+    expect(responses.map(r => r.status).sort()).toEqual([200, 409])
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: productId } })).stock).toBe(12)
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: second.id } })).stock).toBe(3)
+  })
+
+  it('aynı e-posta ile başka oturumdan iptal edilemez, kargodaki sipariş korunur', async () => {
+    const { owner, order } = await setup()
+    await prisma.order.update({ where: { id: order.id }, data: { sessionId: 'first', status: 'SHIPPED' } })
+    expect((await cancel(order.id, { [CUSTOMER_COOKIE]: await signCustomerId(owner.id, 'second') })).status).toBe(403)
+    const res = await cancel(order.id, { [CUSTOMER_COOKIE]: await signCustomerId(owner.id, 'first') })
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toContain('Kargodaki')
+  })
+
   it('olmayan sipariş 404 döner', async () => {
     const { owner } = await setup()
     const cookies = { [CUSTOMER_COOKIE]: await signCustomerId(owner.id) }

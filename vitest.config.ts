@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import path from 'path'
+import { randomUUID } from 'node:crypto'
 
 export default defineConfig({
   test: {
@@ -7,7 +8,7 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     globalSetup: ['tests/setup/db.ts'],
     env: {
-      DATABASE_URL: 'file:./test.db',
+      DATABASE_URL: `file:./test-${randomUUID()}.db`,
       AUTH_SECRET: 'test-secret-test-secret-test-secret-0123',
       ADMIN_PASSWORD: 'test-admin-password',
     },
